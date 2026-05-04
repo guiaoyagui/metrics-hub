@@ -1,17 +1,20 @@
-const API_URL = "http://localhost:3333/api/affiliates";
+// frontend/src/services/affiliateService.js
+import * as mock from '../utils/mockData';
 
-export async function uploadAffiliateCSV(file) {
-  const formData = new FormData();
-  formData.append("file", file);
+// Simula um pequeno atraso de rede
+const delay = (ms) => new Promise(res => setTimeout(res, ms));
 
-  const response = await fetch(`${API_URL}/upload`, {
-    method: "POST",
-    body: formData
-  });
+export const getAffiliates = async () => {
+  await delay(400); 
+  return mock.mockAffiliates;
+};
 
-  if (!response.ok) {
-    throw new Error("Erro ao enviar CSV");
-  }
+export const getFinancialData = async () => {
+  await delay(400);
+  return mock.mockFinancialData;
+};
 
-  return response.json();
-}
+export const getKpis = async () => {
+  await delay(400);
+  return mock.mockKpis;
+};

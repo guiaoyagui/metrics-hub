@@ -1,6 +1,6 @@
-import axios from "axios";
-
-export async function fetchAffiliateReport() {
-  const res = await axios.get("http://localhost:3001/api/smartico/report");
-  return res.data;
-}
+export const api = {
+  get: async (endpoint) => {
+    console.log(`Simulando GET para ${endpoint}`);
+    return { data: [] }; // Retorno neutro
+  }
+};

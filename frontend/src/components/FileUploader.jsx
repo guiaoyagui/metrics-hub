@@ -1,50 +1,51 @@
-import Papa from "papaparse";
+import React, { useRef } from 'react';
+import { Upload } from 'lucide-react';
 
 export default function FileUploader({ onLoad }) {
-  function handleFile(e) {
-    const file = e.target.files[0];
+  const fileInputRef = useRef(null);
+
+  const handleFileChange = (event) => {
+    const file = event.target.files[0];
     if (!file) return;
 
-    Papa.parse(file, {
-      header: true,
-      skipEmptyLines: true,
-      dynamicTyping: true, // Converte números e datas automaticamente
-      complete: (result) => {
-        // Mapeia os nomes das colunas do CSV para o formato que o dashboard espera
-        const formatted = result.data.map((row, index) => ({
-          id: index + 1,
-          name: row["Affiliate username"] || "Sem nome",
-          registrations: Number(row["Registrations"]) || 0,
-          ftds: Number(row["FTDs"]) || 0,
-          commission: Number(row["Commissions"]) || 0,
-          net_pnl: Number(row["Net P&L"]) || 0,
-          // Mantém o objeto original caso precise de outros campos
-          ...row 
-        }));
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const text = e.target.result;
+      const data = parseCSV(text);
+      onLoad(data);
+    };
+    reader.readAsText(file);
+  };
 
-        console.log("Análise carregada:", formatted);
-        onLoad(formatted);
-      },
-      error: (error) => {
-        alert("Erro ao ler o arquivo CSV: " + error.message);
-      }
+  const parseCSV = (text) => {
+    const lines = text.split('\n');
+    const headers = lines[0].split(',').map(h => h.trim());
+    
+    return lines.slice(1).filter(line => line.trim()).map(line => {
+      const values = line.split(',').map(v => v.trim());
+      return headers.reduce((obj, header, index) => {
+        obj[header] = values[index];
+        return obj;
+      }, {});
     });
-  }
+  };
 
   return (
-    <div className="bg-[#1a1a1a] border border-[#2a2a2a] rounded-xl p-6 shadow-lg">
-      <div className="flex flex-col items-center justify-center border-2 border-dashed border-[#333] hover:border-blue-500 rounded-lg p-8 transition-colors cursor-pointer relative">
-        <input
-          type="file"
-          accept=".csv"
-          onChange={handleFile}
-          className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
-        />
-        <div className="text-center">
-          <p className="text-blue-500 font-medium mb-1">Clique para enviar ou arraste o arquivo</p>
-          <p className="text-xs text-gray-500 uppercase">Apenas arquivos .CSV (Relatórios Smartico)</p>
-        </div>
-      </div>
+    <div className="relative">
+      <input
+        type="file"
+        ref={fileInputRef}
+        onChange={handleFileChange}
+        accept=".csv"
+        className="hidden"
+      />
+      <button
+        onClick={() => fileInputRef.current?.click()}
+        className="flex items-center gap-2 px-4 py-2 bg-surface border border-border text-foreground rounded-xl hover:bg-surface-elevated hover:border-primary/50 transition-all shadow-sm active:scale-95 group"
+      >
+        <Upload size={16} className="text-primary group-hover:scale-110 transition-transform" />
+        <span className="text-xs font-bold uppercase tracking-wider">Importar CSV</span>
+      </button>
     </div>
   );
 }

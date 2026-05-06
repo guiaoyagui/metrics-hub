@@ -1,83 +1,153 @@
-import { useMemo, useState } from "react";
-import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { DAILY_SERIES, formatCompact, formatUsd } from "../../utils/mockData";
-import { cn } from "../../utils/cn";
+import { useMemo } from "react";
+import { 
+  ResponsiveContainer, 
+  LineChart, Line, 
+  BarChart, Bar, 
+  XAxis, YAxis, 
+  CartesianGrid, Tooltip, Legend 
+} from "recharts";
 
-const METRIC_LABEL = { profit: "Lucro", ftds: "FTDs", registrations: "Registros" };
-const RANGE_LABEL = { "7": "1S", "14": "2S", "30": "1M" };
+export function EvolutionChart({ 
+  data = [], 
+  selectedYears = [2026], 
+  metric = "FTDs", 
+  mode = "single", 
+  splitMetrics = [], // Nova prop para o modo "categories"
+  type = "line" 
+}) {
+  const months = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
+  
+  const yearConfigs = {
+    2023: { color: "#10b981" },
+    2024: { color: "#3b82f6" },
+    2025: { color: "#f59e0b" },
+    2026: { color: "#f87171" },
+  };
 
-export function EvolutionChart() {
-  const [metric, setMetric] = useState("profit");
-  const [range, setRange] = useState("30");
+  // Cores personalizadas para as categorias
+  const categoryConfigs = {
+    "Cassino": { color: "#8b5cf6" }, // Roxo
+    "Esporte": { color: "#10b981" }, // Verde
+    "Híbrido": { color: "#f59e0b" }, // Amarelo
+  };
 
-  const data = useMemo(() => {
-    const slice = DAILY_SERIES.slice(-Number(range));
-    return slice.map((d) => ({
-      date: d.date,
-      label: new Date(d.date).toLocaleDateString("pt-BR", { day: "2-digit", month: "short" }),
-      value: d[metric],
-    }));
-  }, [metric, range]);
+  const currencyFmt = new Intl.NumberFormat('en-US', {
+    style: 'currency',
+    currency: 'USD',
+    maximumFractionDigits: 0 
+  });
 
-  const isMoney = metric === "profit";
-  const total = data.reduce((s, d) => s + d.value, 0);
+  const isCurrencyMetric = ["Depósitos", "Retiradas", "GGR", "NGR", "MediaFTD"].includes(metric);
+
+  const chartData = useMemo(() => {
+    if (!data || data.length === 0) return [];
+
+    return months.map((month) => {
+      const entry = { name: month };
+      
+      if (mode === "comparison") {
+        selectedYears.forEach(year => {
+          const row = data.find(r => r.Mês === month && parseInt(r.Ano) === year);
+          if (metric === "MediaFTD") {
+             entry[year] = (row && row.FTDs > 0) ? Number((row.Depósitos / row.FTDs).toFixed(2)) : null;
+          } else {
+             entry[year] = row ? Number(row[metric]) : null;
+          }
+        });
+      } else if (mode === "categories") {
+        // MODO NOVO: Puxa várias categorias para um único ano (o mais recente selecionado)
+        const targetYear = selectedYears[selectedYears.length - 1];
+        const row = data.find(r => r.Mês === month && parseInt(r.Ano) === targetYear);
+        
+        splitMetrics.forEach(cat => {
+          // Garante que se não tiver dados na planilha, fica 0 para não quebrar o gráfico
+          entry[cat] = row ? Number(row[cat] || 0) : null; 
+        });
+      } else {
+        const targetYear = selectedYears[selectedYears.length - 1];
+        const row = data.find(r => r.Mês === month && parseInt(r.Ano) === targetYear);
+        entry.value = row ? Number(row[metric]) : 0;
+      }
+      
+      return entry;
+    });
+  }, [data, selectedYears, metric, mode, splitMetrics]);
+
+  if (chartData.length === 0) {
+    return <div className="h-full flex items-center justify-center text-white/10 uppercase text-[10px] tracking-widest">Aguardando dados...</div>;
+  }
+
+  const ChartComponent = type === "bar" ? BarChart : LineChart;
+
+  // Custom Legend Component para manter o design limpo
+  const CustomLegend = ({ payload }) => (
+    <div className="flex justify-start gap-4 mt-6 ml-4">
+      {payload.map((entry, index) => (
+        <div key={`item-${index}`} className="flex items-center gap-2">
+          <div className="w-3 h-3 rounded-full" style={{ backgroundColor: entry.color }} />
+          <span className="text-[11px] font-bold text-white/60 uppercase">{entry.value}</span>
+        </div>
+      ))}
+    </div>
+  );
 
   return (
-    <div className="rounded-2xl border border-border bg-surface p-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h3 className="text-base font-semibold text-foreground">Evolução Diária</h3>
-          <p className="text-xs text-muted-foreground">
-            Total no período:{" "}
-            <span className="font-semibold text-foreground">
-              {isMoney ? formatUsd(total) : formatCompact(total)}
-            </span>
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <div className="flex rounded-full border border-border bg-background p-0.5">
-            {Object.keys(METRIC_LABEL).map((m) => (
-              <button key={m} type="button" onClick={() => setMetric(m)}
-                className={cn("rounded-full px-3 py-1 text-xs font-medium transition-colors",
-                  metric === m ? "bg-gradient-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground")}>
-                {METRIC_LABEL[m]}
-              </button>
-            ))}
-          </div>
-          <div className="flex rounded-full border border-border bg-background p-0.5">
-            {Object.keys(RANGE_LABEL).map((r) => (
-              <button key={r} type="button" onClick={() => setRange(r)}
-                className={cn("rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors",
-                  range === r ? "bg-foreground/10 text-foreground" : "text-muted-foreground hover:text-foreground")}>
-                {RANGE_LABEL[r]}
-              </button>
-            ))}
-          </div>
-        </div>
-      </div>
+    <div className="w-full h-full min-h-[250px] pb-6" style={{ minWidth: 0, minHeight: 0 }}>
+      <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
+        <ChartComponent data={chartData} margin={{ top: 10, right: 10, left: 0, bottom: 20 }}>
+          <CartesianGrid strokeDasharray="3 3" stroke="#ffffff05" vertical={false} />
+          <XAxis dataKey="name" stroke="#ffffff30" fontSize={11} tickLine={false} axisLine={false} dy={10} />
+          <YAxis 
+            stroke="#ffffff30" 
+            fontSize={11} 
+            tickLine={false} 
+            axisLine={false} 
+            tickFormatter={(value) => {
+              const formatted = value >= 1000 ? `${(value / 1000).toFixed(0)}k` : value;
+              return isCurrencyMetric ? `$${formatted}` : formatted;
+            }}
+          />
+          <Tooltip 
+            contentStyle={{ background: '#0d1117', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '12px', fontSize: '12px', color: '#fff' }}
+            formatter={(value) => [isCurrencyMetric ? currencyFmt.format(value) : value.toLocaleString('pt-BR'), ""]}
+            cursor={{ fill: '#ffffff05' }}
+          />
+          
+          {mode === "comparison" && (
+            <>
+              <Legend verticalAlign="bottom" height={40} content={<CustomLegend />} />
+              {selectedYears.map((year) => (
+                type === "bar" ? (
+                  <Bar key={year} dataKey={year} fill={yearConfigs[year]?.color || "#fff"} radius={[4, 4, 0, 0]} barSize={selectedYears.length > 2 ? 8 : 12} />
+                ) : (
+                  <Line key={year} type="monotone" dataKey={year} stroke={yearConfigs[year]?.color || "#fff"} strokeWidth={year === 2026 ? 4 : 2} dot={{ r: 3, fill: yearConfigs[year]?.color || "#fff", strokeWidth: 0 }} activeDot={{ r: 5, stroke: '#fff', strokeWidth: 2 }} connectNulls />
+                )
+              ))}
+            </>
+          )}
 
-      <div className="mt-6 h-64 w-full">
-        <ResponsiveContainer width="100%" height="100%">
-          <AreaChart data={data} margin={{ top: 10, right: 8, left: -12, bottom: 0 }}>
-            <defs>
-              <linearGradient id="profitGradient" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="oklch(0.62 0.22 22)" stopOpacity={0.55} />
-                <stop offset="100%" stopColor="oklch(0.62 0.22 22)" stopOpacity={0} />
-              </linearGradient>
-            </defs>
-            <XAxis dataKey="label" stroke="oklch(0.55 0.01 0)" fontSize={11} tickLine={false} axisLine={false} minTickGap={24} />
-            <YAxis stroke="oklch(0.55 0.01 0)" fontSize={11} tickLine={false} axisLine={false} tickFormatter={(v) => formatCompact(v)} />
-            <Tooltip
-              cursor={{ stroke: "oklch(0.62 0.22 22)", strokeWidth: 1, strokeDasharray: "4 4" }}
-              contentStyle={{ background: "oklch(0.18 0.005 0)", border: "1px solid oklch(1 0 0 / 0.1)", borderRadius: 12, fontSize: 12, color: "oklch(0.97 0.005 0)" }}
-              formatter={(v) => [isMoney ? formatUsd(v) : v.toLocaleString("pt-BR"), METRIC_LABEL[metric]]}
-              labelStyle={{ color: "oklch(0.7 0.01 0)" }}
-            />
-            <Area type="monotone" dataKey="value" stroke="oklch(0.65 0.23 22)" strokeWidth={2.5} fill="url(#profitGradient)"
-              activeDot={{ r: 5, fill: "oklch(0.65 0.23 22)", stroke: "white", strokeWidth: 2 }} />
-          </AreaChart>
-        </ResponsiveContainer>
-      </div>
+          {mode === "categories" && (
+            <>
+              <Legend verticalAlign="bottom" height={40} content={<CustomLegend />} />
+              {splitMetrics.map((cat) => (
+                type === "bar" ? (
+                  <Bar key={cat} dataKey={cat} fill={categoryConfigs[cat]?.color || "#3b82f6"} radius={[4, 4, 0, 0]} barSize={12} />
+                ) : (
+                  <Line key={cat} type="monotone" dataKey={cat} stroke={categoryConfigs[cat]?.color || "#3b82f6"} strokeWidth={3} dot={{ r: 3, strokeWidth: 0 }} activeDot={{ r: 5, strokeWidth: 2 }} connectNulls />
+                )
+              ))}
+            </>
+          )}
+
+          {mode === "single" && (
+            type === "bar" ? (
+              <Bar dataKey="value" fill="#f87171" radius={[4, 4, 0, 0]} barSize={20} />
+            ) : (
+              <Line type="monotone" dataKey="value" stroke="#f87171" strokeWidth={3} dot={{ r: 4, fill: '#f87171', strokeWidth: 0 }} />
+            )
+          )}
+        </ChartComponent>
+      </ResponsiveContainer>
     </div>
   );
 }

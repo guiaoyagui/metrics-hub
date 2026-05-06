@@ -7,7 +7,8 @@ const items = [
   { id: "affiliates", title: "Afiliados", url: "/afiliados", icon: Users, end: false },
 ];
 
-export function AppSidebar({ collapsed = false, onTabChange }) {
+// 1ª ALTERAÇÃO: Trocamos onTabChange por onNavigate aqui
+export function AppSidebar({ collapsed = false, onNavigate }) {
   return (
     <aside className={cn(
       "flex h-screen sticky top-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground transition-[width]",
@@ -20,8 +21,8 @@ export function AppSidebar({ collapsed = false, onTabChange }) {
         </div>
         {!collapsed && (
           <div className="flex flex-col leading-tight">
-            <span className="text-sm font-bold tracking-tight">Seguro</span>
-            <span className="text-sm font-bold tracking-tight text-gradient-primary">Affiliate</span>
+            <span className="text-sm font-bold tracking-tight">Bet</span>
+            <span className="text-sm font-bold tracking-tight text-gradient-primary">Winner</span>
           </div>
         )}
       </div>
@@ -36,8 +37,8 @@ export function AppSidebar({ collapsed = false, onTabChange }) {
               <NavLink 
                 to={item.url} 
                 end={item.end}
-                // DISPARO DA FUNÇÃO: Aqui tornamos a aba funcional
-                onClick={() => onTabChange && onTabChange(item.id)}
+                // 2ª ALTERAÇÃO: Trocamos o nome da função que é chamada no clique
+                onClick={() => onNavigate && onNavigate(item.id)}
                 className={({ isActive }) => cn(
                   "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
                   isActive

@@ -1,70 +1,80 @@
 import { useState, useEffect } from "react";
 import Layout from "./layout/Layout";
-// Caminhos corrigidos para a pasta 'pages' conforme sua imagem
-import Overview from "./pages/Overview"; 
-import Affiliates from "./pages/Affiliates";
-// FileUploader agora encontrado corretamente em 'components'
-import FileUploader from "./components/FileUploader"; 
-import { getAffiliates } from "./services/affiliateService";
+import Overview from "./pages/Overview";
+import AffiliatesPage from "./pages/AffiliatesPage";
+import AffiliateDetails from "./pages/AffiliateDetails";
+import { fetchDashboardData } from "./services/api";
+import LoadingScreen from "./components/ui/LoadingScreen";
 
 export default function App() {
-  const [rows, setRows] = useState([]);
-  const [activeTab, setActiveTab] = useState("overview");
+  // --- ESTADOS DE NAVEGAÇÃO ---
+  const [activePage, setActivePage] = useState("overview"); // 'overview' ou 'affiliates'
+  const [selectedAffiliate, setSelectedAffiliate] = useState(null); // Para ver detalhes de um afiliado
+
+  // --- SEUS ESTADOS ORIGINAIS ---
+  const [selectedYear, setSelectedYear] = useState(2026);
+  const [data, setData] = useState([]); 
   const [loading, setLoading] = useState(true);
 
+  // --- SUA LÓGICA DE CARREGAMENTO ORIGINAL ---
   useEffect(() => {
-    const init = async () => {
+    async function loadData() {
       setLoading(true);
       try {
-        const data = await getAffiliates();
-        const safeData = data || []; 
-
-        const normalized = safeData.map(item => ({
-          ...item,
-          "Affiliate username": item.name || "Sem Nome",
-          "FTDs": item.ftds || 0,
-          commission: item.commission || 0,
-          net_pnl: item.net_pnl || (item.commission ? item.commission * 0.8 : 0)
-        }));
-        
-        setRows(normalized);
+        const mainData = await fetchDashboardData('planilha_principal');
+        console.log("DADOS REAIS DA PLANILHA:", mainData[0]);
+        setData(mainData); 
       } catch (error) {
-        console.error("Erro ao carregar dados:", error);
-        setRows([]); 
+        console.error("Erro na integração Seguro Cloud:", error);
       } finally {
-        setLoading(false);
+        // Adicionado um pequeno delay para a animação de loading ser apreciada
+        setTimeout(() => {
+          setLoading(false);
+        }, 1200);
       }
-    };
-    init();
+    }
+    loadData();
   }, []);
 
-  const renderContent = () => {
-    if (activeTab === "overview") return <Overview rows={rows} />;
-    if (activeTab === "affiliates") return <Affiliates rows={rows} />;
+  // Função para mudar de página e resetar estados internos
+  const handleNavigate = (page) => {
+    setActivePage(page);
+    setSelectedAffiliate(null);
   };
 
-// Substitua o retorno do seu App.jsx por este:
-return (
-  <Layout activeTab={activeTab} onTabChange={setActiveTab}>
-    <main className="min-h-[600px]">
-      {loading ? (
-        <div className="flex flex-col items-center justify-center h-[400px] gap-4">
-          <div className="w-10 h-10 border-4 border-primary border-t-transparent rounded-full animate-spin"></div>
-          <p className="text-muted-foreground animate-pulse font-medium">Sincronizando com Seguro Cloud...</p>
-        </div>
+  // --- LÓGICA DE LOADING SCREEN ---
+  if (loading) {
+    return <LoadingScreen />;
+  }
+
+  return (
+    <Layout activePage={activePage} onNavigate={handleNavigate}>
+      {/* 
+          LÓGICA DE RENDERIZAÇÃO DINÂMICA:
+          1. Se a página for 'overview', mostra o dashboard.
+          2. Se for 'affiliates', verifica se existe um afiliado selecionado.
+             - Se sim, mostra o AffiliateDetails.
+             - Se não, mostra a lista de AffiliatesPage.
+      */}
+      {activePage === "overview" ? (
+        <Overview 
+          rows={data} 
+          loading={loading} 
+          selectedYear={selectedYear} 
+          onYearChange={(y) => setSelectedYear(y)}
+        />
       ) : (
-        // Passamos o FileUploader e os dados para o conteúdo
-        activeTab === "overview" ? (
-          <Overview 
-            rows={rows} 
-            onTabChange={setActiveTab}
-            uploader={<FileUploader onLoad={(data) => setRows(data)} />} 
+        selectedAffiliate ? (
+          <AffiliateDetails 
+            affiliate={selectedAffiliate} 
+            onBack={() => setSelectedAffiliate(null)} 
           />
         ) : (
-          <Affiliates rows={rows} />
+          <AffiliatesPage 
+            onSelectAffiliate={(affiliate) => setSelectedAffiliate(affiliate)} 
+          />
         )
       )}
-    </main>
-  </Layout>
-);
+    </Layout>
+  );
 }

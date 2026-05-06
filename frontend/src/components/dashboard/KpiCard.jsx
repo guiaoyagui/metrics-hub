@@ -1,44 +1,37 @@
-import { ArrowDownRight, ArrowUpRight } from "lucide-react";
 import { cn } from "../../utils/cn";
 
-export function KpiCard({ label, value, delta, icon: Icon, highlight }) {
-  const positive = (delta ?? 0) >= 0;
+export function KpiCard({ title, value, delta, trend, icon: Icon, comparisonLabel }) {
   return (
-    <div
-      className={cn(
-        "group relative overflow-hidden rounded-2xl border border-border bg-surface p-5 transition-all hover:border-primary/40 hover:shadow-card",
-        highlight && "border-primary/30 shadow-glow",
-      )}
-    >
-      {highlight && (
-        <div className="pointer-events-none absolute -right-12 -top-12 h-40 w-40 rounded-full bg-primary/15 blur-3xl" />
-      )}
-      <div className="relative flex items-start justify-between">
-        <div className="flex flex-col gap-1">
-          <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">{label}</span>
-          <span className={cn("text-3xl font-bold tracking-tight", highlight ? "text-gradient-primary" : "text-foreground")}>
-            {value}
-          </span>
-        </div>
-        <div className={cn(
-          "flex h-10 w-10 items-center justify-center rounded-xl",
-          highlight ? "bg-gradient-primary text-primary-foreground" : "bg-muted text-muted-foreground",
-        )}>
-          {Icon && <Icon className="h-5 w-5" />}
+    <div className="bg-[#1a1a1a] p-6 rounded-2xl border border-white/5 flex flex-col gap-4">
+      {/* HEADER: Título e Ícone */}
+      <div className="flex items-center justify-between">
+        <span className="text-sm[10px] font-bold text-muted-foreground uppercase tracking-widest">
+          {title}
+        </span>
+        <div className="p-1 rounded-lg bg-emerald-400/5">
+          {Icon && <Icon className="h-4 w-4 text-white/40" />}
         </div>
       </div>
-      {typeof delta === "number" && (
-        <div className="relative mt-4 flex items-center gap-1.5">
-          <span className={cn(
-            "inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-xs font-semibold",
-            positive ? "bg-success/15 text-success" : "bg-destructive/15 text-destructive",
-          )}>
-            {positive ? <ArrowUpRight className="h-3 w-3" /> : <ArrowDownRight className="h-3 w-3" />}
-            {Math.abs(delta).toFixed(1)}%
-          </span>
-          <span className="text-xs text-muted-foreground">vs. período anterior</span>
+      
+      {/* CONTEÚDO: Valor e Variação */}
+      <div>
+        <div className="text-2xl font-bold text-white tracking-tight">
+          {value}
         </div>
-      )}
+        
+        <div className="flex items-center gap-2 mt-2">
+          <span className={cn(
+            "text-[10px] font-black flex items-center gap-1",
+            trend === 'up' ? 'text-emerald-400' : 'text-red-400'
+          )}>
+            {trend === 'up' ? '▲' : '▼'} {delta}%
+          </span>
+          
+          <span className="text-white/20 text-[10px] uppercase font-bold">
+            {comparisonLabel || "vs ano anterior"}
+          </span>
+        </div>
+      </div>
     </div>
   );
 }

@@ -1,10 +1,11 @@
 import { NavLink } from "react-router-dom";
-import { LayoutDashboard, Users, LifeBuoy, LogOut, Sparkles } from "lucide-react";
+import { LayoutDashboard, Users, UserCog, LifeBuoy, LogOut, Sparkles } from "lucide-react";
 import { cn } from "../utils/cn";
 
 const items = [
   { id: "overview", title: "Visão Geral", url: "/", icon: LayoutDashboard, end: true },
   { id: "affiliates", title: "Afiliados", url: "/afiliados", icon: Users, end: false },
+  { id: "managers", title: "Gerentes", url: "/gerentes", icon: UserCog, end: false },
 ];
 
 // 1ª ALTERAÇÃO: Trocamos onTabChange por onNavigate aqui

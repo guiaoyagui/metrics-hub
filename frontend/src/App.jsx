@@ -1,80 +1,94 @@
 import { useState, useEffect } from "react";
+import { useLocation } from "react-router-dom";
 import Layout from "./layout/Layout";
 import Overview from "./pages/Overview";
 import AffiliatesPage from "./pages/AffiliatesPage";
 import AffiliateDetails from "./pages/AffiliateDetails";
+import Managers from './pages/Managers';
 import { fetchDashboardData } from "./services/api";
 import LoadingScreen from "./components/ui/LoadingScreen";
 
 export default function App() {
-  // --- ESTADOS DE NAVEGAÇÃO ---
-  const [activePage, setActivePage] = useState("overview"); // 'overview' ou 'affiliates'
-  const [selectedAffiliate, setSelectedAffiliate] = useState(null); // Para ver detalhes de um afiliado
+  const location = useLocation();
 
-  // --- SEUS ESTADOS ORIGINAIS ---
+  // --- CONTROLE DE ROTA ---
+  let activePage = "overview";
+  if (location.pathname === "/afiliados") activePage = "affiliates";
+  if (location.pathname === "/gerentes") activePage = "managers";
+
+  // --- ESTADOS ---
+  const [selectedAffiliate, setSelectedAffiliate] = useState(null); 
   const [selectedYear, setSelectedYear] = useState(2026);
-  const [data, setData] = useState([]); 
+  const [data, setData] = useState([]); // Dados da Visão Geral
+  const [managersRawData, setManagersRawData] = useState(null); // CACHE DA LIDERANÇA
   const [loading, setLoading] = useState(true);
 
-  // --- SUA LÓGICA DE CARREGAMENTO ORIGINAL ---
+  // --- LÓGICA DE CARREGAMENTO CENTRALIZADA (OTIMIZADA) ---
   useEffect(() => {
-    async function loadData() {
+    async function loadAllData() {
       setLoading(true);
       try {
-        const mainData = await fetchDashboardData('planilha_principal');
-        console.log("DADOS REAIS DA PLANILHA:", mainData[0]);
-        setData(mainData); 
+        // Carrega as duas fontes de dados simultaneamente para ganhar tempo
+        const [mainData, managersResponse] = await Promise.all([
+          fetchDashboardData('planilha_principal'),
+          fetch(import.meta.env.VITE_API_URL_MANAGERS).then(res => res.json())
+        ]);
+
+        setData(mainData);
+        setManagersRawData(managersResponse); // Guarda os dados dos gerentes no "bolso" (cache)
+        
       } catch (error) {
         console.error("Erro na integração Seguro Cloud:", error);
       } finally {
-        // Adicionado um pequeno delay para a animação de loading ser apreciada
+        // Mantendo o seu delay original de 1.2s para a animação da LoadingScreen
         setTimeout(() => {
           setLoading(false);
         }, 1200);
       }
     }
-    loadData();
+    loadAllData();
   }, []);
 
-  // Função para mudar de página e resetar estados internos
-  const handleNavigate = (page) => {
-    setActivePage(page);
+  // Limpa o zoom do afiliado ao trocar de página
+  useEffect(() => {
     setSelectedAffiliate(null);
-  };
+  }, [location.pathname]);
 
-  // --- LÓGICA DE LOADING SCREEN ---
   if (loading) {
     return <LoadingScreen />;
   }
 
+  // --- RENDERIZAÇÃO ---
+  const renderContent = () => {
+    switch (activePage) {
+      case "managers":
+        // Passamos o rawData que já foi carregado no início. 
+        // Agora o componente Managers não precisa mais fazer fetch!
+        return <Managers rawData={managersRawData} />;
+        
+      case "affiliates":
+        if (selectedAffiliate) {
+          return <AffiliateDetails affiliate={selectedAffiliate} onBack={() => setSelectedAffiliate(null)} />;
+        }
+        return <AffiliatesPage onSelectAffiliate={(affiliate) => setSelectedAffiliate(affiliate)} />;
+        
+      case "overview":
+      default:
+        return (
+          <Overview 
+            rows={data} 
+            managersRawData={managersRawData}
+            loading={loading} 
+            selectedYear={selectedYear} 
+            onYearChange={(y) => setSelectedYear(y)}
+          />
+        );
+    }
+  };
+
   return (
-    <Layout activePage={activePage} onNavigate={handleNavigate}>
-      {/* 
-          LÓGICA DE RENDERIZAÇÃO DINÂMICA:
-          1. Se a página for 'overview', mostra o dashboard.
-          2. Se for 'affiliates', verifica se existe um afiliado selecionado.
-             - Se sim, mostra o AffiliateDetails.
-             - Se não, mostra a lista de AffiliatesPage.
-      */}
-      {activePage === "overview" ? (
-        <Overview 
-          rows={data} 
-          loading={loading} 
-          selectedYear={selectedYear} 
-          onYearChange={(y) => setSelectedYear(y)}
-        />
-      ) : (
-        selectedAffiliate ? (
-          <AffiliateDetails 
-            affiliate={selectedAffiliate} 
-            onBack={() => setSelectedAffiliate(null)} 
-          />
-        ) : (
-          <AffiliatesPage 
-            onSelectAffiliate={(affiliate) => setSelectedAffiliate(affiliate)} 
-          />
-        )
-      )}
+    <Layout activePage={activePage}>
+      {renderContent()}
     </Layout>
   );
 }

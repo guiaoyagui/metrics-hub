@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { UserPlus, Wallet, BarChart3, TrendingUp, Users, DollarSign, Target, AlertCircle, CheckCircle2, Clock, Calendar } from "lucide-react";
 import { KpiCard } from "../components/dashboard/KpiCard";
 import { EvolutionChart } from "../components/dashboard/EvolutionChart";
@@ -17,9 +17,17 @@ const TABS = [
 const MONTHS_LABELS = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
 const MONTHS_FULL = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
 
-export default function Overview({ rows = [], managersRawData = null }) {
+export default function Overview({ rows = [], managersRawData = null, primaryRawData = null }) {
   const [activeSubTab, setActiveSubTab] = useState("FTDs");
   const [selectedYears, setSelectedYears] = useState([2023, 2024, 2025, 2026]);
+
+    useEffect(() => {
+    console.log("=== DEBUG MÍDIA ===");
+    console.log("primaryRawData existe?", !!primaryRawData);
+    console.log("compraDeMidia existe?", !!primaryRawData?.compraDeMidia);
+    console.log("compraDeMidia length:", primaryRawData?.compraDeMidia?.length);
+    console.log("compraDeMidia conteúdo:", JSON.stringify(primaryRawData?.compraDeMidia?.slice(0, 3)));
+  }, [primaryRawData]);
 
   const toggleYear = (year) => {
     setSelectedYears(prev => 
@@ -29,81 +37,61 @@ export default function Overview({ rows = [], managersRawData = null }) {
     );
   };
 
-  // --- TRATAMENTO MESTRE: LENDO OS DADOS DE MÍDIA DO SEGUNDO LINK ---
-  const cleanedMediaRows = useMemo(() => {
-    if (!managersRawData) return [];
+const midiaTotals = useMemo(() => {
+  const defaults = {
+    ggr: 0, ngr: 0, ftds: 0, ftdsUSD: 0,
+    deps: 0, depsUSD: 0,
+    totalAfiliados: 0, valorTotalPago: 0, precoMedioPago: 0
+  };
 
-    const parseNum = (val) => {
-      if (typeof val === 'number') return val;
-      if (!val) return 0;
-      let s = String(val).replace(/[R$\s]/g, "");
-      if (s.includes(',') && s.includes('.')) {
-        if (s.indexOf('.') < s.indexOf(',')) s = s.replace(/\./g, '').replace(',', '.');
-        else s = s.replace(/,/g, '');
-      } else s = s.replace(',', '.');
-      return parseFloat(s) || 0;
-    };
+  if (!primaryRawData?.compraDeMidia) return defaults;
+  const sheet = primaryRawData.compraDeMidia;
+  if (!Array.isArray(sheet) || sheet.length === 0) return defaults;
 
-    const alanData = Array.isArray(managersRawData["Alan"]) ? managersRawData["Alan"] : (managersRawData["Alan"]?.Geral || []);
-    const pedroData = Array.isArray(managersRawData["Pedro"]) ? managersRawData["Pedro"] : (managersRawData["Pedro"]?.Geral || []);
+console.log("Sheet linha 2 (GGR):", sheet[2]);
+console.log("Sheet linha 3 (NGR):", sheet[3]);
+console.log("Sheet linha 4 (FTD):", sheet[4]);
 
-    return MONTHS_LABELS.map(mesLabel => {
-      const rowAlan = alanData.find(r => String(r.Meses).trim().substring(0,3) === mesLabel) || {};
-      const rowPedro = pedroData.find(r => String(r.Meses).trim().substring(0,3) === mesLabel) || {};
+  const toNum = (v) => {
+    if (v === null || v === undefined || v === '') return 0;
+    if (typeof v === 'number') return isNaN(v) ? 0 : v;
+    const s = String(v).replace(/[R$\u00A0\s]/g, '').replace(/\./g, '').replace(',', '.');
+    const n = parseFloat(s);
+    return isNaN(n) ? 0 : n;
+  };
 
-      const alanVal = parseNum(rowAlan.GGR || rowAlan["GGR Feito"] || 0);
-      const pedroVal = parseNum(rowPedro.GGR || rowPedro["GGR Feito"] || 0);
+  const norm = (v) =>
+    String(v ?? '').replace(/[\u00A0\u200B\t]/g, ' ').trim().toUpperCase();
 
-      return {
-        Mês: mesLabel,
-        Ano: 2026, 
-        Alan: alanVal,
-        Pedro: pedroVal,
-        Total: alanVal + pedroVal
-      };
-    });
-  }, [managersRawData]);
+  // Valores estão SEMPRE na coluna B (índice 1)
+  const findRow = (keyword) =>
+    sheet.find((r) => norm(r[0]).includes(norm(keyword)));
 
-  // --- EXTRAÇÃO BLINDADA DOS CARDS OPERACIONAIS (ALAN E PEDRO) ---
-  const midiaCardsData = useMemo(() => {
-    const fallbackPedro = {
-      parceiro: "ciganer0.1", valor: "$400 USD", entrega: "41 FTDs / 239,34 em dep.", periodo: "01/05 - 31/05", metaObs: "Meta: 180 FTDs / $8k Dep"
-    };
-    const fallbackAlan = {
-      parceiro: "Alan", valor: "387 USD + 20%", entrega: "Problema com repasse menor, caiu valor menor na conta. Alan tentou diminuir a meta, mas ele não aceitou.", periodo: "lives 24 horas por 7 dias", metaObs: "Meta: 1000 jogadores ou 100 mil de depósito"
-    };
+  const rowGGR    = findRow('GGR');
+  const rowNGR    = findRow('NGR');
+  const rowFTDS   = findRow('FTD $');   // busca "FTD $" primeiro (mais específico)
+  const rowFTD    = findRow('FTD');     // depois "FTD" simples
+  const rowDepUSD = findRow('Depósito $') || findRow('Deposito $');
+  const rowDep    = findRow('Depósito') || findRow('Deposito');
 
-    if (!managersRawData) return { pedro: fallbackPedro, alan: fallbackAlan };
+  // Linha 1 contém os dados de afiliados nas colunas 12, 13, 14
+  // Col A: '' | [2022, 2023, "", ..., "", 52, 17006, 327.03, "", "", ""]
+  const metaRow = sheet[1] || [];
 
-    const midiaData = managersRawData["Compra de Midia"] || managersRawData["Compra de Mídia"] || {};
-    const p = midiaData["Pedro"] || {};
-    const a = midiaData["Alan"] || {};
+return {
+  ggr:            rowGGR    ? toNum(rowGGR[2])    : 0,
+  ngr:            rowNGR    ? toNum(rowNGR[2])    : 0,
+  ftds:           rowFTD    ? toNum(rowFTD[2])    : 0,
+  ftdsUSD:        rowFTDS   ? toNum(rowFTDS[2])   : 0,
+  deps:           rowDep    ? toNum(rowDep[2])    : 0,
+  depsUSD:        rowDepUSD ? toNum(rowDepUSD[2]) : 0,
+  totalAfiliados: toNum(metaRow[13]),
+  valorTotalPago: toNum(metaRow[14]),
+  precoMedioPago: toNum(metaRow[15]),
+};
+}, [primaryRawData]);
 
-    let pedroData = {
-      parceiro: p["Parceiro"]?.Meta || p["Parceiro "]?.Meta || fallbackPedro.parceiro,
-      valor: p["Valor acordado"]?.Meta || p["Valor acordado "]?.Meta || fallbackPedro.valor,
-      entrega: p["Entrega"]?.Entregue || p["Entrega "]?.Entregue || fallbackPedro.entrega,
-      periodo: p["Periodo"]?.Meta || p["Periodo "]?.Meta || fallbackPedro.periodo,
-      metaObs: p["Entrega"]?.Meta || p["Entrega "]?.Meta || fallbackPedro.metaObs
-    };
-
-    let alanData = {
-      parceiro: a["Parceiro"]?.Meta || a["Parceiro "]?.Meta || fallbackAlan.parceiro,
-      valor: a["Valor acordado"]?.Meta || a["Valor acordado "]?.Meta || fallbackAlan.valor,
-      entrega: a["Entrega"]?.Entregue || a["Entrega "]?.Entregue || fallbackAlan.entrega,
-      periodo: a["Periodo"]?.Meta || a["Periodo "]?.Meta || fallbackAlan.periodo,
-      metaObs: a["Entrega"]?.Meta || a["Entrega "]?.Meta || fallbackAlan.metaObs
-    };
-
-    // BLINDAGEM: Se a API duplicou o parceiro do Pedro no card do Alan, força o uso da Tabela Azul (A12)
-    if (alanData.parceiro === pedroData.parceiro || String(alanData.parceiro).toLowerCase().includes("ciganer")) {
-      alanData = fallbackAlan;
-    }
-
-    return { pedro: pedroData, alan: alanData };
-  }, [managersRawData]);
-
-  // --- LÓGICA DE CÁLCULOS DINÂMICOS ORIGINAIS ---
+  // --- LÓGICA DE CÁLCULOS DOS KPIs GERAIS DO TOPO ---
   const { kpis, tableData } = useMemo(() => {
     const currentRows = rows.filter(row => selectedYears.includes(parseInt(row.Ano)));
     const prevYears = selectedYears.map(y => y - 1);
@@ -348,67 +336,63 @@ export default function Overview({ rows = [], managersRawData = null }) {
           </div>
         )}
 
-        {/* Layout ABA Compra de Mídia */}
+        {/* Layout ABA Compra de Mídia (NOVO DESIGN BASEADO NO PRIMEIRO MODELO) */}
         {activeSubTab === "Midia" && (
-          <div className="flex flex-col gap-8 animate-fade-in">
-            
+          <div className="flex flex-col gap-6 animate-fade-in">
             <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-              {/* Card Destaque: Preço Médio */}
-              <div className="rounded-2xl border border-white/5 bg-[#141414] p-8 flex flex-col justify-between min-h-[350px]">
-                <header className="mb-4">
-                  <h3 className="text-sm font-bold text-white uppercase tracking-wider">Preço Médio Pago ao Afiliado</h3>
-                  <p className="text-[10px] text-muted-foreground uppercase mt-1">Média consolidada de aquisição operacional</p>
+              
+              {/* KPIs de Compra de Mídia */}
+              <div className="rounded-2xl border border-white/5 bg-[#141414] p-8 flex flex-col justify-center">
+                <header className="mb-6">
+                  <h3 className="text-sm font-bold text-white uppercase tracking-wider">KPIs de Compra de Mídia</h3>
+                  <p className="text-[10px] text-muted-foreground uppercase mt-1">Resultados consolidados reais</p>
                 </header>
-                <div className="relative flex flex-col items-center justify-center flex-1">
-                  <div className="absolute w-48 h-48 bg-primary/10 rounded-full blur-3xl pointer-events-none" />
-                  <h4 className="text-5xl font-black text-white tracking-tighter z-10 font-mono">
-                    R$ 327,04
-                  </h4>
-                  <p className="text-xs text-primary font-bold uppercase tracking-widest mt-3 z-10 flex items-center gap-1.5">
-                    <Target className="h-4 w-4" /> Performance Alinhada
-                  </p>
-                </div>
-                <div className="border-t border-white/5 pt-4 mt-4 grid grid-cols-2 gap-4 text-center text-xs">
-                  <div>
-                    <p className="text-white/30 uppercase font-bold text-[9px]">Total Afiliados</p>
-                    <p className="text-white font-mono font-bold mt-0.5">52</p>
-                  </div>
-                  <div>
-                    <p className="text-white/30 uppercase font-bold text-[9px]">Valor Total Pago</p>
-                    <p className="text-white font-mono font-bold mt-0.5">R$ 17.006,00</p>
-                  </div>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+                  {[
+                    { label: 'GGR', value: midiaTotals.ggr, isCurrency: true, color: 'text-emerald-400', border: 'border-emerald-400/20', bg: 'bg-emerald-400/5' },
+                    { label: 'NGR', value: midiaTotals.ngr, isCurrency: true, color: 'text-blue-400', border: 'border-blue-400/20', bg: 'bg-blue-400/5' },
+                    { label: 'FTDs', value: midiaTotals.ftds, isCurrency: false, color: 'text-amber-400', border: 'border-amber-400/20', bg: 'bg-amber-400/5' },
+                    { label: 'FTD ($)', value: midiaTotals.ftdsUSD, isCurrency: true, color: 'text-purple-400', border: 'border-purple-400/20', bg: 'bg-purple-400/5' },
+                    { label: 'Depósitos', value: midiaTotals.deps, isCurrency: false, color: 'text-red-400', border: 'border-red-400/20', bg: 'bg-red-400/5' },
+                    { label: 'Depósito ($)', value: midiaTotals.depsUSD, isCurrency: true, color: 'text-emerald-400', border: 'border-emerald-400/20', bg: 'bg-emerald-400/5' },
+                  ].map((m, i) => (
+                    <div key={i} className={cn("rounded-xl p-4 border-l-4", m.bg, m.border)}>
+                      <p className="text-[10px] text-muted-foreground uppercase tracking-wider mb-1.5">{m.label}</p>
+                      <p className={cn("text-xl font-bold font-mono", m.color)}>
+                        {m.isCurrency ? new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(m.value) : m.value.toLocaleString('pt-BR')}
+                      </p>
+                    </div>
+                  ))}
                 </div>
               </div>
 
-              {/* Gráfico Customizado de Barras 2023 */}
+              {/* Gráfico Customizado: Distribuição do Volume */}
               <div className="rounded-2xl border border-white/5 bg-[#141414] p-8 min-h-[350px] flex flex-col">
                 <header className="mb-2">
-                  <h3 className="text-sm font-bold text-white uppercase tracking-wider">Compra de Mídia — Balanço 2023</h3>
-                  <p className="text-[10px] text-muted-foreground uppercase mt-1">Análise volumétrica e financeira consolidada</p>
+                  <h3 className="text-sm font-bold text-white uppercase tracking-wider">Distribuição do volume</h3>
+                  <p className="text-[10px] text-muted-foreground uppercase mt-1">GGR, NGR, FTD $ e Depósitos $</p>
                 </header>
-                <div className="flex-1 flex items-end justify-between gap-2 sm:gap-4 pt-8">
+                <div className="flex-1 flex items-end justify-around gap-2 sm:gap-4 pt-8">
                   {[
-                    { label: "GGR", value: 39285.11, color: "bg-emerald-400", isCurrency: true },
-                    { label: "NGR", value: 27123.95, color: "bg-blue-400", isCurrency: true },
-                    { label: "FTD", value: 1248, color: "bg-amber-400", isCurrency: false },
-                    { label: "FTD $", value: 12718.99, color: "bg-indigo-400", isCurrency: true },
-                    { label: "Depósito", value: 16130, color: "bg-orange-400", isCurrency: false },
-                    { label: "Depósito $", value: 185015.53, color: "bg-slate-300", isCurrency: true },
+                    { label: "GGR", value: midiaTotals.ggr, color: "bg-emerald-400" },
+                    { label: "NGR", value: midiaTotals.ngr, color: "bg-blue-400" },
+                    { label: "FTD $", value: midiaTotals.ftdsUSD, color: "bg-purple-400" },
+                    { label: "Depósito $", value: midiaTotals.depsUSD, color: "bg-amber-400" },
                   ].map((item, i, arr) => {
                     const maxVal = Math.max(...arr.map(d => d.value));
-                    const heightPct = Math.max((item.value / maxVal) * 100, 2);
+                    const heightPct = Math.max((item.value / (maxVal || 1)) * 100, 2);
                     return (
                       <div key={i} className="flex flex-col items-center justify-end h-full w-full group relative">
                         <div className="absolute -top-10 opacity-0 group-hover:opacity-100 transition-opacity bg-black border border-white/10 shadow-xl text-white text-[10px] py-1.5 px-3 rounded-md font-mono z-10 whitespace-nowrap pointer-events-none">
-                          {item.isCurrency ? new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(item.value) : item.value.toLocaleString('pt-BR')}
+                          {new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(item.value)}
                         </div>
-                        <div className="w-full max-w-[40px] bg-white/5 rounded-t-sm flex items-end justify-center h-[200px]">
+                        <div className="w-full max-w-[50px] bg-white/5 rounded-t-sm flex items-end justify-center h-[200px]">
                           <div 
                             className={cn("w-full rounded-t-sm transition-all duration-1000 hover:brightness-125", item.color)} 
                             style={{ height: `${heightPct}%` }}
                           />
                         </div>
-                        <span className="text-[9px] sm:text-[10px] text-muted-foreground font-bold tracking-wider mt-3">{item.label}</span>
+                        <span className="text-[10px] text-muted-foreground font-bold tracking-wider mt-3 text-center">{item.label}</span>
                       </div>
                     );
                   })}
@@ -416,87 +400,38 @@ export default function Overview({ rows = [], managersRawData = null }) {
               </div>
             </div>
 
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              
-              {/* Card Operação Pedro */}
-              {(() => {
-                const pedro = midiaCardsData.pedro;
-
-                return (
-                  <div className="rounded-[2rem] border border-white/5 bg-[#0a0a0a] p-8 relative overflow-hidden group">
-                    <div className="absolute top-0 right-0 p-8 opacity-5 group-hover:opacity-10 transition-opacity pointer-events-none">
-                      <CheckCircle2 className="h-24 w-24 text-primary" />
-                    </div>
-                    <div className="flex items-center gap-4 mb-6">
-                      <div className="h-12 w-12 rounded-xl bg-primary/10 flex items-center justify-center text-primary font-bold text-xl border border-primary/20">P</div>
-                      <div>
-                        <h4 className="text-white font-bold text-lg tracking-tight">Operação Comercial — Pedro</h4>
-                        <p className="text-[9px] text-primary font-black uppercase tracking-widest mt-0.5">Status: Ativo / Alinhado</p>
-                      </div>
-                    </div>
-                    <div className="grid grid-cols-2 gap-4">
-                      <div className="bg-white/[0.02] border border-white/5 p-4 rounded-xl">
-                        <p className="text-[9px] text-white/30 uppercase font-black tracking-wider mb-1">Parceiro / Canal</p>
-                        <p className="text-sm text-white font-bold truncate">{pedro.parceiro}</p>
-                      </div>
-                      <div className="bg-white/[0.02] border border-white/5 p-4 rounded-xl">
-                        <p className="text-[9px] text-white/30 uppercase font-black tracking-wider mb-1">Custo Alocado</p>
-                        <p className="text-sm text-white font-mono font-bold truncate">{pedro.valor}</p>
-                      </div>
-                      <div className="col-span-2 bg-white/[0.02] border border-white/5 p-4 rounded-xl">
-                        <p className="text-[9px] text-white/30 uppercase font-black tracking-wider mb-1.5">Entrega Realizada</p>
-                        <p className="text-sm text-primary font-medium font-mono mb-1">{pedro.entrega}</p>
-                        <p className="text-[10px] text-white/40 font-medium truncate">{pedro.metaObs}</p>
-                      </div>
-                      <div className="col-span-2 flex items-center gap-2 text-white/30 text-[10px] font-bold uppercase tracking-widest border-t border-white/5 pt-3 mt-1">
-                        <Calendar className="h-3.5 w-3.5 text-primary" /> Período Operacional: {pedro.periodo}
-                      </div>
-                    </div>
-                  </div>
-                );
-              })()}
-
-              {/* Card Operação Alan */}
-              {(() => {
-                const alan = midiaCardsData.alan;
-                const temProblema = String(alan.entrega).toLowerCase().includes("problema") || String(alan.entrega).toLowerCase().includes("menor");
-
-                return (
-                  <div className="rounded-[2rem] border border-white/5 bg-[#0a0a0a] p-8 relative overflow-hidden group">
-                    <div className={cn("absolute top-0 right-0 p-8 opacity-5 group-hover:opacity-10 transition-opacity pointer-events-none", temProblema ? "text-amber-500" : "text-primary")}>
-                      {temProblema ? <AlertCircle className="h-24 w-24" /> : <CheckCircle2 className="h-24 w-24" />}
-                    </div>
-                    <div className="flex items-center gap-4 mb-6">
-                      <div className={cn("h-12 w-12 rounded-xl flex items-center justify-center font-bold text-xl border", temProblema ? "bg-amber-500/10 text-amber-400 border-amber-500/20" : "bg-primary/10 text-primary border-primary/20")}>A</div>
-                      <div>
-                        <h4 className="text-white font-bold text-lg tracking-tight">Operação Comercial — Alan</h4>
-                        <p className={cn("text-[9px] font-black uppercase tracking-widest mt-0.5", temProblema ? "text-amber-400" : "text-primary")}>
-                          {temProblema ? "Status: Atenção Requerida" : "Status: Ativo"}
-                        </p>
-                      </div>
-                    </div>
-                    <div className="grid grid-cols-2 gap-4">
-                      <div className="bg-white/[0.02] border border-white/5 p-4 rounded-xl">
-                        <p className="text-[9px] text-white/30 uppercase font-black tracking-wider mb-1">Parceiro / Canal</p>
-                        <p className="text-sm text-white font-bold truncate">{alan.parceiro}</p>
-                      </div>
-                      <div className="bg-white/[0.02] border border-white/5 p-4 rounded-xl">
-                        <p className="text-[9px] text-white/30 uppercase font-black tracking-wider mb-1">Custo Alocado</p>
-                        <p className="text-sm text-white font-mono font-bold truncate">{alan.valor}</p>
-                      </div>
-                      <div className={cn("col-span-2 border p-4 rounded-xl", temProblema ? "bg-amber-500/[0.02] border-amber-500/10" : "bg-white/[0.02] border-white/5")}>
-                        <p className={cn("text-[9px] uppercase font-black tracking-wider mb-1.5", temProblema ? "text-amber-400" : "text-white/30")}>Relatório de Entrega</p>
-                        <p className={cn("text-sm font-medium leading-relaxed mb-1", temProblema ? "text-amber-400 italic" : "text-white font-mono")}>"{alan.entrega}"</p>
-                        <p className="text-[10px] text-white/40 font-medium">{alan.metaObs}</p>
-                      </div>
-                      <div className="col-span-2 flex items-center gap-2 text-white/30 text-[10px] font-bold uppercase tracking-widest border-t border-white/5 pt-3 mt-1 truncate">
-                        <Clock className="h-3.5 w-3.5 text-primary" /> Regime/Período: {alan.periodo}
-                      </div>
-                    </div>
-                  </div>
-                );
-              })()}
-
+            {/* Tabela de Resumo de Afiliados */}
+            <div className="rounded-2xl border border-white/5 bg-[#141414] p-8">
+              <header className="mb-6">
+                <h3 className="text-sm font-bold text-white uppercase tracking-wider">Resumo de afiliados de mídia</h3>
+                <p className="text-[10px] text-muted-foreground uppercase mt-1">Médias e totais consolidados</p>
+              </header>
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm text-left border-separate border-spacing-y-2">
+                  <thead className="text-muted-foreground font-bold uppercase text-[10px] tracking-widest">
+                    <tr>
+                      <th className="pb-4 px-4">Métrica</th>
+                      <th className="pb-4 px-4 text-center">Ano Base</th>
+                      <th className="pb-4 px-4 text-right">Afiliados ativos</th>
+                      <th className="pb-4 px-4 text-right">Total pago</th>
+                      <th className="pb-4 px-4 text-right text-primary">Ticket médio</th>
+                    </tr>
+                  </thead>
+                  <tbody className="text-white/80">
+                    <tr className="bg-transparent hover:bg-white/[0.03] transition-colors group">
+                      <td className="py-4 px-4 rounded-l-xl font-semibold">Compra de Mídia</td>
+                      <td className="py-4 px-4 text-center text-white/40 italic">Consolidado</td>
+                      <td className="py-4 px-4 text-right font-mono text-lg">{midiaTotals.totalAfiliados.toLocaleString('pt-BR')}</td>
+                      <td className="py-4 px-4 text-right font-mono text-lg">
+                        {new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(midiaTotals.valorTotalPago)}
+                      </td>
+                      <td className="py-4 px-4 text-right rounded-r-xl font-mono text-primary font-bold text-lg">
+                        {new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 2 }).format(midiaTotals.precoMedioPago)}
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
             </div>
           </div>
         )}

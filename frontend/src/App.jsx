@@ -22,6 +22,7 @@ export default function App() {
   const [data, setData] = useState([]); // Dados da Visão Geral
   const [managersRawData, setManagersRawData] = useState(null); // CACHE DA LIDERANÇA
   const [loading, setLoading] = useState(true);
+  const [primaryRawData, setPrimaryRawData] = useState(null); // NOVO
 
   // --- LÓGICA DE CARREGAMENTO CENTRALIZADA (OTIMIZADA) ---
   useEffect(() => {
@@ -29,12 +30,13 @@ export default function App() {
       setLoading(true);
       try {
         // Carrega as duas fontes de dados simultaneamente para ganhar tempo
-        const [mainData, managersResponse] = await Promise.all([
-          fetchDashboardData('planilha_principal'),
-          fetch(import.meta.env.VITE_API_URL_MANAGERS).then(res => res.json())
-        ]);
+const [mainResponse, managersResponse] = await Promise.all([
+  fetch(`${import.meta.env.VITE_API_URL}/api/dashboard?tipo=planilha_principal`).then(res => res.json()),
+  fetch(import.meta.env.VITE_API_URL_MANAGERS).then(res => res.json())
+]);
 
-        setData(mainData);
+setData(mainResponse.data ?? []);         // linhas mensais
+setPrimaryRawData(mainResponse);          // objeto completo com compraDeMidia
         setManagersRawData(managersResponse); // Guarda os dados dos gerentes no "bolso" (cache)
         
       } catch (error) {
@@ -74,15 +76,16 @@ export default function App() {
         
       case "overview":
       default:
-        return (
-          <Overview 
-            rows={data} 
-            managersRawData={managersRawData}
-            loading={loading} 
-            selectedYear={selectedYear} 
-            onYearChange={(y) => setSelectedYear(y)}
-          />
-        );
+return (
+  <Overview 
+    rows={data} 
+    managersRawData={managersRawData}
+    primaryRawData={primaryRawData}
+    loading={loading} 
+    selectedYear={selectedYear} 
+    onYearChange={(y) => setSelectedYear(y)}
+  />
+);
     }
   };
 
